@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hotline 2.0 Web Client</title>
+<meta name="description" content="Hotline 2.0 in your browser. Log in as a guest or with a Hotline account and chat on hl.htln.fyi. No install needed.">
+<link rel="icon" type="image/png" href="h.png">
+<style>
+/* Geneva 9 web font: the classic Hotline user list font, embedded so it
+   renders the same on Windows and Mac. Geneva 9.1 by Kelsey Higham, a
+   recreation of Geneva 9, licensed under the SIL Open Font License 1.1.
+   See the About dialog for the full credit. The file is Regular weight
+   only; the browser synthesizes bold, as the classic client did. */
+@font-face {
+  font-family: "Geneva9";
+  src: url("fonts/geneva-9.1.woff2") format("woff2"),
+       url("fonts/geneva-9.1.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geneva9";
+  src: url("fonts/geneva-9.1.woff2") format("woff2"),
+       url("fonts/geneva-9.1.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: Tahoma, Verdana, sans-serif;
+  font-size: 13px;
+  background: #7F99B3;
+  color: #222;
+}
+button { font-family: Tahoma, Verdana, sans-serif; font-size: 13px; }
+input { font-family: Tahoma, Verdana, sans-serif; font-size: 13px; }
+
+.app { height: 100vh; display: flex; flex-direction: column; background: #D4D0C8; }
+
+/* Top bar: blue, H mark and server name left, search center, bell, menu right */
+.topbar {
+  background: linear-gradient(90deg, #000080, #1084D0);
+  color: #fff;
+  height: 46px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  position: relative;
+  z-index: 60;
+}
+.topbar img.hmark { height: 24px; width: auto; display: block; }
+.topbar .server-name { font-weight: bold; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.status-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: #999; flex: 0 0 auto;
+  border: 1px solid rgba(255,255,255,.6);
+}
+.status-dot.on { background: #2fbf4a; }
+.status-dot.busy { background: #ffb400; }
+.top-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 460px;
+  margin-left: auto;
+  margin-right: auto;
+  border: 1px solid #fff;
+  border-radius: 14px;
+  padding: 5px 12px;
+  background: #fff;
+  color: #222;
+  font-size: 13px;
+}
+.top-search::placeholder { color: #888; }
+.tb-btn {
+  background: transparent;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 4px;
+  position: relative;
+}
+.tb-btn:hover { background: rgba(255,255,255,.18); }
+.tb-btn .badge {
+  position: absolute;
+  top: 0; right: 0;
+  background: #c00;
+  color: #fff;
+  font-size: 10px;
+  font-weight: bold;
+  min-width: 16px;
+  height: 16px;
+  line-height: 16px;
+  text-align: center;
+  border-radius: 8px;
+  padding: 0 4px;
+  display: none;
+}
+.tb-btn .badge.show { display: block; }
+.only-mobile { display: none; }
+
+/* Universal search results, grouped by kind */
+.search-panel {
+  display: none;
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, 94vw);
+  max-height: 60vh;
+  background: #ECE9D8;
+  color: #222;
+  border: 2px outset #fff;
+  border-radius: 4px;
+  box-shadow: 4px 4px 14px rgba(0,0,0,.5);
+  z-index: 70;
+  overflow-y: auto;
+}
+.search-panel.show { display: block; }
+.search-group-head {
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: #555;
+  padding: 8px 12px 2px;
+}
+.search-result {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 6px 12px;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  line-height: 1.45;
+}
+.search-result:hover { background: #C8C4BC; }
+.search-result .s-name { font-weight: bold; }
+.search-result .s-text { color: #444; }
+.search-empty { color: #777; font-style: italic; padding: 12px; text-align: center; }
+
+/* Notifications bell panel */
+.bell-panel {
+  display: none;
+  position: absolute;
+  top: 48px;
+  right: 8px;
+  width: min(340px, 92vw);
+  max-height: 62vh;
+  background: #ECE9D8;
+  color: #222;
+  border: 2px outset #fff;
+  border-radius: 4px;
+  box-shadow: 4px 4px 14px rgba(0,0,0,.5);
+  z-index: 70;
+  flex-direction: column;
+  overflow: hidden;
+}
+.bell-panel.show { display: flex; }
+.bell-head {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  border-bottom: 1px solid #808080;
+  font-weight: bold;
+}
+.bell-head .spacer { flex: 1; }
+.bell-head button {
+  background: #D4D0C8;
+  border: 2px outset #fff;
+  padding: 2px 8px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.bell-head button:active { border-style: inset; }
+.bell-list { overflow-y: auto; padding: 4px 0; }
+.bell-empty { color: #777; font-style: italic; padding: 12px; text-align: center; }
+.notif {
+  display: flex;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid #ddd6c4;
+  align-items: flex-start;
+}
+.notif .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex: 0 0 auto; }
+.notif .dot.join { background: #2f7d32; }
+.notif .dot.leave { background: #a33; }
+.notif .dot.conn { background: #1084D0; }
+.notif .dot.chat { background: #7a4fb5; }
+.notif .ntext { flex: 1; word-wrap: break-word; line-height: 1.45; }
+.notif .ntime { color: #888; font-size: 11px; white-space: nowrap; }
+
+/* About button: small circle-i, bottom right corner of the app */
+.about-fab {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #D4D0C8;
+  border: 2px outset #fff;
+  color: #000080;
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-weight: bold;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 2px 2px 6px rgba(0,0,0,.35);
+  padding: 0;
+}
+.about-fab:hover { background: #fff; }
+
+/* Zoom bubble: small circle button, bottom right next to the info button */
+.zoom-fab {
+  position: fixed;
+  right: 52px;
+  bottom: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #D4D0C8;
+  border: 2px outset #fff;
+  color: #000080;
+  cursor: pointer;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 2px 2px 6px rgba(0,0,0,.35);
+  padding: 0;
+  font-size: 11px;
+  font-weight: bold;
+}
+.zoom-fab:hover { background: #fff; }
+
+/* Three panes */
+.body { flex: 1; min-height: 0; display: flex; position: relative; }
+
+/* Left: section list */
+.sections {
+  width: 216px;
+  flex: 0 0 auto;
+  background: #D4D0C8;
+  border-right: 1px solid #808080;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 6px;
+  gap: 2px;
+}
+.sections-head {
+  font-size: 11px;
+  font-weight: bold;
+  color: #555;
+  padding: 2px 8px 8px;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.section {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  border-left: 3px solid transparent;
+  padding: 9px 10px;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 4px;
+  width: 100%;
+}
+.section:hover { background: #C8C4BC; }
+.section.active { background: #000080; color: #fff; font-weight: bold; border-left-color: #1084D0; }
+.section svg { flex: 0 0 auto; }
+/* Middle: content */
+.content {
+  flex: 1;
+  min-width: 0;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+.content-head {
+  flex: 0 0 auto;
+  background: #ECE9D8;
+  border-bottom: 1px solid #C8C4BC;
+  padding: 9px 14px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.content-head .ctitle { font-weight: bold; font-size: 15px; }
+.content-head .cdesc { color: #666; font-size: 12px; }
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.view.hidden { display: none; }
+.soon {
+  margin: auto;
+  text-align: center;
+  color: #666;
+  line-height: 1.7;
+  padding: 20px;
+}
+.soon .big { font-size: 15px; font-weight: bold; color: #333; }
+
+/* Chat view */
+/* Server banner: persistent middle-column header, above all sections */
+.serverbanner { text-align: center; padding: 8px 12px; flex: 0 0 auto; }
+.serverbanner img { max-width: 100%; height: auto; display: inline-block; }
+.chatlog { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px; }
+.chatmsg { display: flex; gap: 10px; padding: 5px 2px; }
+.chatmsg img.avatar, .chatmsg .avatar-fallback {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.chatmsg img.avatar {
+  /* Show the leftmost 32px of the 267px icon at natural size,
+     instead of condensing the whole icon down. The original art
+     sits at x=0, so this is the icon itself, not a squished copy. */
+  width: 32px; height: 18px;
+  object-fit: none; object-position: left center;
+  image-rendering: pixelated;
+}
+.chatmsg .avatar-fallback {
+  background: #C8C4BC;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #666;
+  width: 32px; height: 18px;
+}
+.chatmsg-body { min-width: 0; flex: 1; }
+.chatmsg-head { display: flex; align-items: baseline; gap: 8px; }
+.chatmsg-head .name { color: #000080; font-weight: bold; }
+.chatmsg.own .chatmsg-head .name { color: #8C1021; }
+.chatmsg-head .time { color: #888; font-size: 11px; }
+.chatmsg-text { word-wrap: break-word; line-height: 1.5; }
+.sysline { color: #777; font-style: italic; padding: 4px 2px; }
+.srvline { color: #8C1021; font-weight: bold; padding: 4px 2px; }
+.chatmsg.flash, .user-row.flash { background: #FFF3B0; }
+.user-row.flash { outline: 2px solid #C8A800; outline-offset: -2px; }
+.chatinput {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #ECE9D8;
+  border-top: 1px solid #C8C4BC;
+}
+.chatinput input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #999;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #fff;
+}
+.chatinput input:disabled { background: #E4E0D8; color: #888; }
+.btn {
+  background: #D4D0C8;
+  border: 2px outset #fff;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+.btn:active { border-style: inset; }
+.btn:disabled { color: #808080; cursor: default; }
+.btn.primary { font-weight: bold; }
+
+/* Servers view: Bookmarks, Recent servers, and Directory, in that order */
+.servers-wrap { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; }
+.servers-group { margin-bottom: 14px; }
+.servers-group-head {
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: #555;
+  padding: 0 2px 4px;
+}
+.servers-group-empty { color: #888; font-style: italic; padding: 6px 2px; }
+.servers-list { display: flex; flex-direction: column; gap: 6px; }
+.server-row-wrap { display: flex; gap: 4px; align-items: stretch; }
+/* Bookmark star: an empty star for unbookmarked, a filled gold star for
+   bookmarked. It sits at the left of every server row in the Servers
+   view. The default server is always bookmarked, so its star is
+   disabled. */
+.server-bookmark {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  color: #999;
+  padding: 8px 2px;
+}
+.server-bookmark:hover { color: #000080; }
+.server-bookmark.on { color: #b8860b; }
+.server-bookmark:disabled { cursor: default; opacity: .7; }
+.server-bookmark:disabled:hover { color: #b8860b; }
+.server-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ECE9D8;
+  border: 1px solid #C8C4BC;
+  border-radius: 4px;
+  padding: 8px 10px;
+  cursor: pointer;
+  text-align: left;
+}
+.server-row:hover { background: #fff; }
+.server-row.current { border-color: #000080; background: #DCE4F5; }
+.server-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.server-row-name { font-weight: bold; }
+.server-row-addr { color: #666; font-size: 12px; }
+.server-badge {
+  font-size: 10px;
+  font-weight: bold;
+  color: #fff;
+  background: #000080;
+  border-radius: 8px;
+  padding: 1px 6px;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.server-remove {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+  color: #888;
+  padding: 2px 8px;
+}
+.server-remove:hover { color: #c00; }
+.notice {
+  background: #FFF3B0;
+  border: 1px solid #C8A800;
+  padding: 8px 10px;
+  border-radius: 4px;
+  margin-bottom: 10px;
+  line-height: 1.5;
+}
+
+/* Directory group, inside the Servers view */
+.dir-tools { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.dir-tools input {
+  flex: 1;
+  min-width: 180px;
+  border: 1px solid #999;
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: #fff;
+}
+.dir-list { display: flex; flex-direction: column; gap: 6px; }
+.dir-row-wrap { display: flex; gap: 4px; align-items: stretch; }
+.dir-row-wrap .dir-row { flex: 1 1 auto; min-width: 0; width: auto; }
+.dir-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #ECE9D8;
+  border: 1px solid #C8C4BC;
+  border-radius: 4px;
+  padding: 8px 10px;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+.dir-row:hover { background: #fff; }
+.dir-row.current { border-color: #000080; background: #DCE4F5; }
+.dir-row.offline { opacity: .6; }
+.dir-row-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dir-row-name { font-weight: bold; }
+.dir-row-addr { color: #666; font-size: 12px; }
+.dir-users { font-size: 12px; color: #2f7d32; font-weight: bold; margin-left: auto; white-space: nowrap; }
+.dir-offline-tag { font-size: 10px; font-weight: bold; color: #fff; background: #888; border-radius: 8px; padding: 1px 6px; }
+.dir-desc { color: #555; font-size: 12px; line-height: 1.45; word-wrap: break-word; }
+.dir-empty { color: #888; font-style: italic; padding: 12px; text-align: center; }
+.dir-error { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+
+/* Files section: tree, preview, and transfers. Rows match .dir-row
+   in every skin, so the tree reads as part of the same list. */
+.files-wrap { display: flex; flex-direction: column; gap: 8px; padding: 12px; min-height: 0; }
+.files-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.file-path { font-weight: bold; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-tools { display: flex; gap: 6px; align-items: center; }
+.file-list { display: flex; flex-direction: column; gap: 2px; min-height: 40px; }
+.file-list.file-drop { outline: 2px dashed #000080; outline-offset: 2px; }
+.file-row-wrap { display: flex; }
+.file-row { display: flex; align-items: center; gap: 6px; background: #ECE9D8; border: 1px solid #C8C4BC; border-radius: 4px; padding: 6px 8px; cursor: pointer; flex: 1 1 auto; min-width: 0; }
+.file-row:hover { background: #fff; }
+.file-row.selected { border-color: #000080; background: #DCE4F5; }
+.file-row.folder { font-weight: bold; }
+.file-toggle { flex: 0 0 auto; width: 18px; height: 18px; border: none; background: transparent; cursor: pointer; font-size: 12px; line-height: 1; padding: 0; color: inherit; }
+.file-toggle-spacer { visibility: hidden; }
+.file-icon { flex: 0 0 auto; display: inline-flex; color: #555; }
+.file-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-meta { flex: 0 0 auto; color: #666; font-size: 12px; white-space: nowrap; }
+.file-dl-btn { flex: 0 0 auto; border: 1px solid #C8C4BC; background: #fff; border-radius: 3px; padding: 2px 8px; cursor: pointer; font-size: 12px; }
+.file-dl-btn:hover { border-color: #000080; }
+.file-children { display: flex; flex-direction: column; gap: 2px; }
+.file-preview { border: 1px solid #C8C4BC; border-radius: 4px; background: #fff; }
+.file-preview-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #C8C4BC; font-weight: bold; }
+.file-preview-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-preview-body { padding: 10px; overflow: auto; max-height: 420px; }
+.file-preview-img { max-width: 100%; height: auto; display: block; }
+.file-preview-text { white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 0; }
+.file-preview-meta { white-space: pre-line; font-size: 12px; line-height: 1.5; margin-bottom: 8px; }
+.file-transfers-head { font-weight: bold; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #555; }
+.file-transfers { display: flex; flex-direction: column; gap: 6px; }
+.file-transfer { border: 1px solid #C8C4BC; border-radius: 4px; background: #ECE9D8; padding: 8px 10px; }
+.file-transfer-top { display: flex; align-items: baseline; gap: 8px; }
+.file-transfer-name { font-weight: bold; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-transfer-status { font-size: 12px; color: #555; white-space: nowrap; }
+.file-transfer-bar { height: 8px; background: #fff; border: 1px solid #C8C4BC; border-radius: 4px; margin: 6px 0 4px; overflow: hidden; }
+.file-transfer-fill { height: 100%; background: #000080; width: 0; }
+.file-transfer.failed .file-transfer-fill { background: #a00; }
+.file-transfer.interrupted .file-transfer-fill { background: #c80; }
+.file-transfer-detail { font-size: 12px; color: #555; word-break: break-word; }
+.file-transfer-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+
+/* Right: user list, sized to fit the wide community icons with only a
+   small padding, so there is no extra space to the right of the widest
+   icon. The --zoom variable (1 to 2, set from the zoom toggle) drives
+   the pane width: 267px icons plus 18px padding, 285px at 1x, 552px
+   at 2x. */
+.users {
+  --zoom: 1;
+  width: calc(267px * var(--zoom, 1) + 18px);
+  flex: 0 0 auto;
+  background: #ECE9D8;
+  border-left: 1px solid #C8C4BC;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  transition: width .12s ease-out;
+}
+.users-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: bold;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: #555;
+  padding: 10px 12px 6px;
+}
+.users-head span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Identity buttons at the top right of the users pane header: small
+   icon-only buttons (pencil to change nickname or icon, power to
+   disconnect) that match the header, so they stay compact in the
+   285px pane and in the floating Online Users window. */
+.users-head .head-btn {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  color: inherit;
+  padding: 2px;
+  cursor: pointer;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 2px;
+}
+.users-head .head-btn:hover { background: rgba(0,0,0,.12); }
+.users-head .head-btn:disabled { opacity: .35; cursor: default; }
+.users-head .head-btn:disabled:hover { background: transparent; }
+.users-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 8px; }
+.user-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px calc(35px * var(--zoom, 1));
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  min-height: calc(var(--ih, 16px) * var(--zoom, 1) + 8px);
+}
+.user-row:hover { background: #fff; }
+/* Icon draw origin and name draw origin (OpenLine 1.9 ItemDraw: icon
+   indent 10, name indent 36, name left aligned and vertically centered).
+   Every icon draws at its natural size, anchored at the fixed icon
+   origin: the row left edge, vertically centered. The name draws at the
+   fixed name origin: 35px from the row left edge at 1x, scaling with
+   the zoom, vertically centered plus a 1px nudge down (scaling with the
+   zoom) so it sits on the glow better, the same for every user regardless of
+   icon size. A wide icon extends past the name origin, so the name lands
+   on top of it (name on icon). A small icon does not reach the name
+   origin, so the name sits to its right. Icon 7053 JoKKi proves it: its
+   glowing art text spans icon x=34 to 65, 32px wide and 9px tall
+   (rows 6 to 14), so the name at 35px lands on the glow. The
+   name is Geneva 9 bold, the classic Hotline user list font (OpenLine
+   1.9 kDefaultFont at size 9, bold: Geneva on Mac, MS Shell Dlg on
+   Windows), embedded here as the Geneva 9.1 web font by Kelsey Higham,
+   at 19px at 1x, scaling with the zoom. Measured in the embedded Geneva
+   9.1 bold, JoKKi is 30px wide with an 8px cap height at 19px, so it
+   fits inside the 32px by 9px glow with a 1px margin on each side. At
+   21px it was 32px wide but 10px tall, overflowing the glow vertically,
+   so the size was dropped to 19px to fit on top of the glow. At 20px it
+   was 31px wide, only a half pixel of margin, and at 18px it was 29px
+   wide, smaller than needed, so 19px is the largest size that fits
+   comfortably. The embedded font's J overhangs 1px left of the text
+   origin, so the name origin is 35px: the ink then starts at 34px and
+   spans x=34 to 63, sitting on the glow span x=34 to 65. Apple Geneva
+   measured differently (32px wide at 12px), so the 12px size from that
+   font does not apply to this recreation. The name gets a slight outline
+   (see .uname) so it stays readable on any icon behind it. */
+.user-icon {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: calc(var(--iw, 16px) * var(--zoom, 1));
+  height: calc(var(--ih, 16px) * var(--zoom, 1));
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.user-row.has-banner .user-icon { opacity: .8; }
+/* Name outline: names are black with a slight white 1px outline in every
+   theme, so they stay readable on any icon behind them. The outline is
+   text-shadow, not -webkit-text-stroke, so it does not change the glyph
+   metrics or the name width and the Jokki alignment still holds. This
+   outline replaces the old has-banner contrast shadow, so banner rows
+   get the same single treatment as every other row instead of a second
+   shadow. Dark skins use the same black name and white outline as light
+   skins; the white outline keeps the black name readable on dark
+   backgrounds and dark icons alike. */
+.user-row .uname { position: relative; z-index: 1; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: "Geneva9", Geneva, "MS Shell Dlg", Tahoma, sans-serif; font-size: calc(19px * var(--zoom, 1)); font-weight: 700; color: #000; top: calc(1px * var(--zoom, 1)); text-shadow: 1px 0 0 rgba(255,255,255,.9), -1px 0 0 rgba(255,255,255,.9), 0 1px 0 rgba(255,255,255,.9), 0 -1px 0 rgba(255,255,255,.9), 1px 1px 0 rgba(255,255,255,.9), 1px -1px 0 rgba(255,255,255,.9), -1px 1px 0 rgba(255,255,255,.9), -1px -1px 0 rgba(255,255,255,.9); }
+.users-empty { color: #888; font-style: italic; padding: 8px; }
+
+/* Bottom nav, mobile only */
+.bottomnav {
+  display: none;
+  flex: 0 0 auto;
+  background: #D4D0C8;
+  border-top: 1px solid #808080;
+  padding: 2px 0;
+}
+.bottomnav button {
+  flex: 1;
+  background: transparent;
+  border: none;
+  border-top: 3px solid transparent;
+  padding: 7px 0 5px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  min-height: 52px;
+}
+.bottomnav button.active { border-top-color: #000080; color: #000080; font-weight: bold; }
+
+/* Modal windows, classic style */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.35);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 12px;
+}
+.modal.show { display: flex; }
+.dlg {
+  background: #D4D0C8;
+  border: 2px outset #fff;
+  border-radius: 4px;
+  box-shadow: 4px 4px 14px rgba(0,0,0,.55);
+  width: min(430px, 94vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dlg.wide { width: min(540px, 94vw); }
+.dlg.xwide { width: min(1000px, 96vw); }
+.dlg-title {
+  background: linear-gradient(90deg, #000080, #1084D0);
+  color: #fff;
+  font-weight: bold;
+  font-size: 13px;
+  padding: 5px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.dlg-title img.hmark { height: 18px; width: auto; }
+.dlg-body { padding: 12px; overflow: auto; font-size: 12px; }
+.dlg-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.dlg-buttons.spread { justify-content: space-between; }
+.field { margin: 8px 0; }
+.field label { display: block; margin-bottom: 3px; font-weight: bold; font-size: 11px; }
+.field input[type="text"], .field input[type="password"] {
+  width: 100%;
+  border: 2px inset #fff;
+  padding: 5px 6px;
+  background: #fff;
+}
+.note { font-size: 11px; color: #555; line-height: 1.5; }
+.note a { color: #000080; }
+.err { color: #8C1021; font-weight: bold; min-height: 14px; margin-top: 6px; }
+.radio-row { display: flex; gap: 16px; margin: 8px 0; }
+.radio-row label { font-weight: normal; cursor: pointer; }
+.icon-tools { display: flex; gap: 6px; margin: 4px 0 6px; }
+.icon-tools input {
+  flex: 1;
+  min-width: 0;
+  border: 2px inset #fff;
+  padding: 4px 6px;
+  background: #fff;
+}
+.icon-tools select {
+  border: 2px inset #fff;
+  padding: 4px;
+  background: #fff;
+  max-width: 130px;
+}
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+  max-height: 50vh;
+  overflow-y: auto;
+  border: 2px inset #fff;
+  padding: 8px;
+  background: #fff;
+}
+@media (max-width: 1020px) {
+  .icon-grid { grid-template-columns: 1fr; }
+}
+.icon-pick {
+  background: #fff;
+  border: 2px outset #fff;
+  padding: 4px 2px 2px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+}
+.icon-pick img { width: 462px; max-width: 100%; height: auto; image-rendering: pixelated; }
+.icon-pick .iid { font-size: 10px; color: #666; line-height: 1; }
+.icon-pick.sel { border-style: inset; background: #B8C8E8; outline: 2px solid #000080; outline-offset: -2px; }
+/* Login preview: how your name will look in the user list, the icon
+   behind the name at user list scale (267px wide at 1x). It is a user
+   row, so the name font, size, color, outline, and origin match the
+   list. The row is fixed to the user list row width (267px icon plus
+   6px right padding); --zoom is not set in the dialog, so it renders
+   at 1x. */
+.login-preview {
+  background: #ECE9D8;
+  border: 1px solid #C8C4BC;
+  padding: 6px;
+  width: fit-content;
+  max-width: 100%;
+}
+.login-preview .user-row {
+  width: calc(267px + 6px);
+  max-width: 100%;
+}
+.icon-pager { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.icon-pager .btn { padding: 3px 10px; }
+.icon-pager .note { flex: 1; text-align: center; }
+.agree-warn { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
+.agree-warn svg { flex: 0 0 auto; margin-top: 2px; }
+.agree-text {
+  background: #fff;
+  border: 2px inset #fff;
+  height: 180px;
+  overflow: auto;
+  padding: 8px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  line-height: 1.5;
+}
+.about-banner {
+  border: 2px inset #fff;
+  overflow: hidden;
+  line-height: 0;
+}
+.about-banner img { display: block; width: 100%; height: auto; }
+.about-credits { margin-top: 12px; line-height: 1.7; }
+.about-credits .big { font-size: 14px; font-weight: bold; }
+.about-credits .small { color: #555; font-size: 11px; }
+.about-credits a { color: #000080; }
+
+/* Carracho wordmark in the topbar, shown only in the Carracho skin */
+.carracho-mark {
+  display: none;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 1px;
+  color: #f5820d;
+  font-size: 17px;
+  white-space: nowrap;
+}
+body.skin-carracho .carracho-mark { display: inline; }
+body.skin-carracho .topbar img.hmark { display: none; }
+
+/* Hamburger menu panel, same spot and shape as the bell panel */
+.menu-panel {
+  display: none;
+  position: absolute;
+  top: 48px;
+  right: 8px;
+  width: min(250px, 92vw);
+  max-height: 62vh;
+  background: #ECE9D8;
+  color: #222;
+  border: 2px outset #fff;
+  border-radius: 4px;
+  box-shadow: 4px 4px 14px rgba(0,0,0,.5);
+  z-index: 70;
+  overflow-y: auto;
+}
+.menu-panel.show { display: block; }
+.menu-group { padding: 6px 0; border-bottom: 1px solid #C8C4BC; }
+.menu-group:last-child { border-bottom: none; }
+.menu-head {
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: #555;
+  padding: 4px 12px 2px;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 7px 12px;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+}
+.menu-item:hover { background: #C8C4BC; }
+.menu-item .check { width: 16px; flex: 0 0 auto; font-weight: bold; }
+
+/* Windowed mode: the left sidebar hides, floating windows use the full width */
+body.view-windowed .sections { display: none; }
+body.view-windowed .winlayer { left: 0; }
+
+/* Users launcher button, only in windowed mode (kept for the docked list) */
+.section[data-section="users"] { display: none; }
+body.view-windowed .section[data-section="users"] { display: flex; }
+
+/* Floating windows, the windowed/breakout mode */
+.winlayer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 216px;
+  right: 0;
+  display: none;
+  overflow: hidden;
+  z-index: 20;
+}
+body.view-windowed .winlayer { display: block; }
+body.view-windowed main.content { display: none; }
+.fwin {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: #D4D0C8;
+  border: 2px outset #fff;
+  box-shadow: 4px 4px 12px rgba(0,0,0,.45);
+  min-width: 240px;
+  min-height: 160px;
+  resize: both;
+  overflow: hidden;
+}
+.fwin.hidden-win { display: none; }
+.fwin::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  background: linear-gradient(135deg, transparent 50%, rgba(0,0,0,.35) 50%, rgba(0,0,0,.35) 58%, transparent 58%, transparent 68%, rgba(0,0,0,.35) 68%, rgba(0,0,0,.35) 76%, transparent 76%);
+}
+.fwin-title {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(90deg, #808080, #A8A8A8);
+  color: #fff;
+  font-weight: bold;
+  font-size: 12px;
+  padding: 4px 6px 4px 10px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.fwin.focused .fwin-title { background: linear-gradient(90deg, #000080, #1084D0); }
+.fwin-title .fwin-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fwin-close {
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-weight: bold;
+  cursor: pointer;
+  padding: 0 6px;
+  font-size: 14px;
+  line-height: 1;
+}
+.fwin-close:hover { background: rgba(255,255,255,.25); }
+.fwin-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.fwin-body .view { flex: 1; min-height: 0; }
+#winLayer .view.hidden { display: flex; }
+#winLayer .users { display: flex; position: static; width: auto; flex: 1 1 auto; min-height: 0; border-left: none; box-shadow: none; }
+
+/* Classic skin: the faithful Hotline 1.x pass, square corners, hard outset */
+body.skin-classic .tb-btn,
+body.skin-classic .bell-panel,
+body.skin-classic .menu-panel,
+body.skin-classic .search-panel,
+body.skin-classic .top-search,
+body.skin-classic .section,
+body.skin-classic .btn,
+body.skin-classic .chatinput input,
+body.skin-classic .dlg,
+body.skin-classic .field input[type="text"],
+body.skin-classic .field input[type="password"],
+body.skin-classic .icon-pick,
+body.skin-classic .icon-tools input,
+body.skin-classic .icon-tools select,
+body.skin-classic .agree-text,
+body.skin-classic .about-banner,
+body.skin-classic .user-row,
+body.skin-classic .server-row,
+body.skin-classic .dir-row,
+body.skin-classic .file-row,
+body.skin-classic .file-preview,
+body.skin-classic .file-transfer,
+body.skin-classic .dir-tools input,
+body.skin-classic .notice,
+body.skin-classic .fwin,
+body.skin-classic .zoom-fab { border-radius: 0; }
+body.skin-classic .section.active { background: #000080; color: #fff; }
+body.skin-classic .search-result:hover { background: #C8C4BC; }
+body.skin-classic .server-row:hover, body.skin-classic .dir-row:hover { background: #fff; }
+
+/* KDX skin: dark grey and black, red focused window, yellow selection */
+body.skin-kdx { background: #000; color: #ddd; }
+body.skin-kdx .app { background: #111; }
+body.skin-kdx .topbar { background: #222; border-bottom: 1px solid #444; }
+body.skin-kdx .tb-btn { color: #ddd; }
+body.skin-kdx .tb-btn:hover { background: #333; }
+body.skin-kdx .top-search { background: #000; color: #33cc33; border: 1px solid #555; border-radius: 0; }
+body.skin-kdx .top-search::placeholder { color: #777; }
+body.skin-kdx .search-panel { background: #222; color: #ddd; border: 1px solid #555; border-radius: 0; }
+body.skin-kdx .search-group-head { color: #888; }
+body.skin-kdx .search-result:hover { background: #333; }
+body.skin-kdx .search-result .s-text { color: #999; }
+body.skin-kdx .search-empty { color: #888; }
+body.skin-kdx .about-fab { background: #222; color: #ffd800; border: 1px solid #555; }
+body.skin-kdx .about-fab:hover { background: #333; }
+body.skin-kdx .zoom-fab { background: #222; color: #ffd800; border: 1px solid #555; }
+body.skin-kdx .zoom-fab:hover { background: #333; }
+body.skin-kdx .bell-panel,
+body.skin-kdx .menu-panel { background: #222; color: #ddd; border: 1px solid #555; border-radius: 0; }
+body.skin-kdx .bell-head { border-bottom: 1px solid #555; }
+body.skin-kdx .bell-head button { background: #444; color: #fff; border: 1px solid #666; }
+body.skin-kdx .notif { border-bottom: 1px solid #333; }
+body.skin-kdx .ntime { color: #888; }
+body.skin-kdx .bell-empty { color: #888; }
+body.skin-kdx .menu-group { border-bottom: 1px solid #333; }
+body.skin-kdx .menu-head { color: #888; }
+body.skin-kdx .menu-item:hover { background: #333; }
+body.skin-kdx .sections { background: #111; border-right: 1px solid #333; }
+body.skin-kdx .sections-head { color: #888; }
+body.skin-kdx .section { color: #ddd; border-radius: 0; }
+body.skin-kdx .section:hover { background: #2a2a2a; }
+body.skin-kdx .section.active { background: #ffd800; color: #000; border-left-color: #ffd800; }
+body.skin-kdx .content { background: #000; }
+body.skin-kdx .content-head { background: #222; border-bottom: 1px solid #444; color: #ddd; }
+body.skin-kdx .content-head .cdesc { color: #999; }
+body.skin-kdx .soon { color: #888; }
+body.skin-kdx .soon .big { color: #ddd; }
+body.skin-kdx .chatlog { background: #000; }
+body.skin-kdx .chatmsg-head .name { color: #ffd800; }
+body.skin-kdx .chatmsg.own .chatmsg-head .name { color: #ff9a3d; }
+body.skin-kdx .chatmsg-head .time { color: #777; }
+body.skin-kdx .chatmsg-text { color: #33cc33; }
+body.skin-kdx .chatmsg .avatar-fallback { background: #333; color: #999; }
+body.skin-kdx .chatmsg.flash, body.skin-kdx .user-row.flash { background: #4a3f00; outline-color: #ffd800; }
+body.skin-kdx .sysline { color: #33cc33; }
+body.skin-kdx .srvline { color: #ffd800; }
+body.skin-kdx .chatinput { background: #222; border-top: 1px solid #444; }
+body.skin-kdx .chatinput input { background: #000; color: #33cc33; border: 1px solid #555; border-radius: 0; }
+body.skin-kdx .chatinput input:disabled { background: #111; color: #555; }
+body.skin-kdx .btn { background: #444; color: #fff; border: 1px solid #666; border-radius: 0; }
+body.skin-kdx .btn.primary { background: #a00; }
+body.skin-kdx .btn:disabled { color: #888; }
+body.skin-kdx .server-row, body.skin-kdx .dir-row { background: #222; border: 1px solid #444; color: #ddd; border-radius: 0; }
+body.skin-kdx .server-row:hover, body.skin-kdx .dir-row:hover { background: #2a2a2a; }
+body.skin-kdx .server-row.current, body.skin-kdx .dir-row.current { border-color: #ffd800; background: #333; }
+body.skin-kdx .file-row { background: #222; border: 1px solid #444; color: #ddd; border-radius: 0; }
+body.skin-kdx .file-row:hover { background: #2a2a2a; }
+body.skin-kdx .file-row.selected { border-color: #ffd800; background: #333; }
+body.skin-kdx .file-meta { color: #999; }
+body.skin-kdx .file-icon { color: #999; }
+body.skin-kdx .file-preview { background: #222; border-color: #444; color: #ddd; border-radius: 0; }
+body.skin-kdx .file-preview-head { border-bottom-color: #444; }
+body.skin-kdx .file-transfer { background: #222; border-color: #444; color: #ddd; border-radius: 0; }
+body.skin-kdx .file-transfer-bar { background: #111; border-color: #444; }
+body.skin-kdx .file-transfer-fill { background: #ffd800; }
+body.skin-kdx .file-transfer-detail, body.skin-kdx .file-transfer-status { color: #999; }
+body.skin-kdx .file-dl-btn { background: #222; color: #ddd; border-color: #555; }
+body.skin-kdx .file-dl-btn:hover { border-color: #ffd800; }
+body.skin-kdx .server-row-addr, body.skin-kdx .dir-row-addr { color: #999; }
+body.skin-kdx .servers-group-head { color: #888; }
+body.skin-kdx .servers-group-empty { color: #777; }
+body.skin-kdx .server-bookmark { color: #888; }
+body.skin-kdx .server-bookmark:hover { color: #ffd800; }
+body.skin-kdx .server-bookmark.on { color: #ffd800; }
+body.skin-kdx .server-bookmark:disabled:hover { color: #ffd800; }
+body.skin-kdx .server-badge { background: #ffd800; color: #000; }
+body.skin-kdx .dir-desc { color: #999; }
+body.skin-kdx .dir-users { color: #33cc33; }
+body.skin-kdx .dir-tools input { background: #000; color: #ddd; border: 1px solid #555; border-radius: 0; }
+body.skin-kdx .notice { background: #4a3f00; color: #ffd800; border: 1px solid #888; }
+body.skin-kdx .users { background: #1a1a1a; border-left: 1px solid #333; }
+body.skin-kdx .users-head { color: #888; }
+body.skin-kdx .users-head .head-btn:hover { background: #333; }
+body.skin-kdx .user-row { color: #ddd; border-radius: 0; }
+/* Dark skin, light name: slight dark outline so it stays readable on light icons and glows */
+body.skin-kdx .user-row .uname { text-shadow: 1px 0 0 rgba(255,255,255,.9), -1px 0 0 rgba(255,255,255,.9), 0 1px 0 rgba(255,255,255,.9), 0 -1px 0 rgba(255,255,255,.9), 1px 1px 0 rgba(255,255,255,.9), 1px -1px 0 rgba(255,255,255,.9), -1px 1px 0 rgba(255,255,255,.9), -1px -1px 0 rgba(255,255,255,.9); }
+body.skin-kdx .user-row:hover { background: #2a2a2a; }
+body.skin-kdx .users-empty { color: #777; }
+body.skin-kdx .bottomnav { background: #111; border-top: 1px solid #333; }
+body.skin-kdx .bottomnav button { color: #ddd; }
+body.skin-kdx .bottomnav button.active { border-top-color: #ffd800; color: #ffd800; }
+body.skin-kdx .modal { background: rgba(0,0,0,.65); }
+body.skin-kdx .dlg { background: #222; color: #ddd; border: 1px solid #555; border-radius: 0; }
+body.skin-kdx .dlg-title { background: #a00; }
+body.skin-kdx .field input[type="text"],
+body.skin-kdx .field input[type="password"] { background: #000; color: #ddd; border: 1px solid #555; }
+body.skin-kdx .note { color: #999; }
+body.skin-kdx .note a { color: #ffd800; }
+body.skin-kdx .err { color: #ff8080; }
+body.skin-kdx .icon-tools input, body.skin-kdx .icon-tools select { background: #000; color: #ddd; border: 1px solid #555; }
+body.skin-kdx .icon-grid { background: #000; border: 1px solid #555; }
+body.skin-kdx .icon-pick { background: #111; border: 1px solid #555; }
+body.skin-kdx .icon-pick .iid { color: #888; }
+body.skin-kdx .icon-pick.sel { background: #333; outline-color: #ffd800; }
+body.skin-kdx .agree-text { background: #000; color: #33cc33; border: 1px solid #555; }
+body.skin-kdx .about-banner { background: #111; border: 1px solid #555; }
+body.skin-kdx .about-credits .small { color: #888; }
+body.skin-kdx .about-credits a { color: #ffd800; }
+body.skin-kdx .fwin { background: #222; border: 1px solid #555; }
+body.skin-kdx .fwin-title { background: #555; }
+body.skin-kdx .fwin.focused .fwin-title { background: #a00; }
+
+/* Carracho skin: modern dark, near-black navy, orange accent */
+body.skin-carracho { background: #14161f; color: #d8dbe6; }
+body.skin-carracho .app { background: #16181f; }
+body.skin-carracho .topbar { background: #1e2233; border-bottom: 1px solid #2a2e3f; }
+body.skin-carracho .tb-btn { color: #c8ccd8; }
+body.skin-carracho .tb-btn:hover { background: #2a2e3f; }
+body.skin-carracho .top-search { background: #10121a; color: #d8dbe6; border: 1px solid #2a2e3f; }
+body.skin-carracho .top-search::placeholder { color: #7a8098; }
+body.skin-carracho .search-panel { background: #1e2233; color: #d8dbe6; border: 1px solid #2a2e3f; border-radius: 4px; }
+body.skin-carracho .search-group-head { color: #7a8098; }
+body.skin-carracho .search-result:hover { background: #2a2e3f; }
+body.skin-carracho .search-result .s-text { color: #7a8098; }
+body.skin-carracho .search-empty { color: #7a8098; }
+body.skin-carracho .about-fab { background: #1e2233; color: #f5820d; border: 1px solid #2a2e3f; }
+body.skin-carracho .about-fab:hover { background: #2a2e3f; }
+body.skin-carracho .zoom-fab { background: #1e2233; color: #f5820d; border: 1px solid #2a2e3f; }
+body.skin-carracho .zoom-fab:hover { background: #2a2e3f; }
+body.skin-carracho .bell-panel,
+body.skin-carracho .menu-panel { background: #1e2233; color: #d8dbe6; border: 1px solid #2a2e3f; border-radius: 4px; }
+body.skin-carracho .bell-head { border-bottom: 1px solid #2a2e3f; }
+body.skin-carracho .bell-head button { background: #2a2e3f; color: #d8dbe6; border: 1px solid #3a3f5c; }
+body.skin-carracho .notif { border-bottom: 1px solid #2a2e3f; }
+body.skin-carracho .ntime { color: #7a8098; }
+body.skin-carracho .bell-empty { color: #7a8098; }
+body.skin-carracho .menu-group { border-bottom: 1px solid #2a2e3f; }
+body.skin-carracho .menu-head { color: #7a8098; }
+body.skin-carracho .menu-item:hover { background: #2a2e3f; }
+body.skin-carracho .sections { background: #191c28; border-right: 1px solid #2a2e3f; }
+body.skin-carracho .sections-head { color: #7a8098; }
+body.skin-carracho .section { color: #c8ccd8; }
+body.skin-carracho .section:hover { background: #232742; }
+body.skin-carracho .section.active { background: #3a3f63; color: #fff; border-left-color: #f5820d; }
+body.skin-carracho .content { background: #1b1e2a; }
+body.skin-carracho .content-head { background: #1e2233; border-bottom: 1px solid #2a2e3f; color: #d8dbe6; }
+body.skin-carracho .content-head .cdesc { color: #7a8098; }
+body.skin-carracho .soon { color: #7a8098; }
+body.skin-carracho .soon .big { color: #d8dbe6; }
+body.skin-carracho .chatlog { background: #1b1e2a; }
+body.skin-carracho .chatmsg-head .name { color: #f5820d; }
+body.skin-carracho .chatmsg.own .chatmsg-head .name { color: #ffb26b; }
+body.skin-carracho .chatmsg-head .time { color: #7a8098; }
+body.skin-carracho .chatmsg-text { color: #d8dbe6; }
+body.skin-carracho .chatmsg .avatar-fallback { background: #2a2e3f; color: #7a8098; }
+body.skin-carracho .chatmsg.flash, body.skin-carracho .user-row.flash { background: #3a2f00; outline-color: #f5820d; }
+body.skin-carracho .sysline { color: #7a8098; }
+body.skin-carracho .srvline { color: #f5820d; }
+body.skin-carracho .chatinput { background: #1e2233; border-top: 1px solid #2a2e3f; }
+body.skin-carracho .chatinput input { background: #10121a; color: #d8dbe6; border: 1px solid #2a2e3f; }
+body.skin-carracho .chatinput input:disabled { background: #191c28; color: #555; }
+body.skin-carracho .btn { background: #2a2e3f; color: #d8dbe6; border: 1px solid #3a3f5c; }
+body.skin-carracho .btn.primary { background: #f5820d; color: #14161f; border-color: #f5820d; }
+body.skin-carracho .btn:disabled { color: #555; }
+body.skin-carracho .server-row, body.skin-carracho .dir-row { background: #1e2233; border: 1px solid #2a2e3f; color: #d8dbe6; }
+body.skin-carracho .server-row:hover, body.skin-carracho .dir-row:hover { background: #232742; }
+body.skin-carracho .server-row.current, body.skin-carracho .dir-row.current { border-color: #f5820d; background: #232742; }
+body.skin-carracho .file-row { background: #1e2233; border: 1px solid #2a2e3f; color: #d8dbe6; }
+body.skin-carracho .file-row:hover { background: #232742; }
+body.skin-carracho .file-row.selected { border-color: #f5820d; background: #232742; }
+body.skin-carracho .file-meta { color: #7a8098; }
+body.skin-carracho .file-icon { color: #7a8098; }
+body.skin-carracho .file-preview { background: #1e2233; border-color: #2a2e3f; color: #d8dbe6; }
+body.skin-carracho .file-preview-head { border-bottom-color: #2a2e3f; }
+body.skin-carracho .file-transfer { background: #1e2233; border-color: #2a2e3f; color: #d8dbe6; }
+body.skin-carracho .file-transfer-bar { background: #11141f; border-color: #2a2e3f; }
+body.skin-carracho .file-transfer-fill { background: #f5820d; }
+body.skin-carracho .file-transfer-detail, body.skin-carracho .file-transfer-status { color: #7a8098; }
+body.skin-carracho .file-dl-btn { background: #1e2233; color: #d8dbe6; border-color: #3a3f5c; }
+body.skin-carracho .file-dl-btn:hover { border-color: #f5820d; }
+body.skin-carracho .server-row-addr, body.skin-carracho .dir-row-addr { color: #7a8098; }
+body.skin-carracho .servers-group-head { color: #7a8098; }
+body.skin-carracho .servers-group-empty { color: #7a8098; }
+body.skin-carracho .server-bookmark { color: #7a8098; }
+body.skin-carracho .server-bookmark:hover { color: #f5820d; }
+body.skin-carracho .server-bookmark.on { color: #f5820d; }
+body.skin-carracho .server-bookmark:disabled:hover { color: #f5820d; }
+body.skin-carracho .server-badge { background: #f5820d; color: #14161f; }
+body.skin-carracho .dir-desc { color: #7a8098; }
+body.skin-carracho .dir-users { color: #7fd08a; }
+body.skin-carracho .dir-tools input { background: #10121a; color: #d8dbe6; border: 1px solid #2a2e3f; }
+body.skin-carracho .notice { background: #3a2f00; color: #ffb26b; border: 1px solid #555; }
+body.skin-carracho .users { background: #191c28; border-left: 1px solid #2a2e3f; }
+body.skin-carracho .users-head { color: #7a8098; }
+body.skin-carracho .users-head .head-btn:hover { background: #2a2e3f; }
+body.skin-carracho .user-row { color: #c8ccd8; }
+/* Dark skin, light name: slight dark outline so it stays readable on light icons and glows */
+body.skin-carracho .user-row .uname { text-shadow: 1px 0 0 rgba(255,255,255,.9), -1px 0 0 rgba(255,255,255,.9), 0 1px 0 rgba(255,255,255,.9), 0 -1px 0 rgba(255,255,255,.9), 1px 1px 0 rgba(255,255,255,.9), 1px -1px 0 rgba(255,255,255,.9), -1px 1px 0 rgba(255,255,255,.9), -1px -1px 0 rgba(255,255,255,.9); }
+body.skin-carracho .user-row:hover { background: #232742; }
+body.skin-carracho .users-empty { color: #7a8098; }
+body.skin-carracho .bottomnav { background: #191c28; border-top: 1px solid #2a2e3f; }
+body.skin-carracho .bottomnav button { color: #c8ccd8; }
+body.skin-carracho .bottomnav button.active { border-top-color: #f5820d; color: #f5820d; }
+body.skin-carracho .modal { background: rgba(0,0,0,.6); }
+body.skin-carracho .dlg { background: #1e2233; color: #d8dbe6; border: 1px solid #2a2e3f; }
+body.skin-carracho .dlg-title { background: #232742; color: #f5820d; }
+body.skin-carracho .field input[type="text"],
+body.skin-carracho .field input[type="password"] { background: #10121a; color: #d8dbe6; border: 1px solid #2a2e3f; }
+body.skin-carracho .note { color: #7a8098; }
+body.skin-carracho .note a { color: #f5820d; }
+body.skin-carracho .err { color: #ff8080; }
+body.skin-carracho .icon-tools input, body.skin-carracho .icon-tools select { background: #10121a; color: #d8dbe6; border: 1px solid #2a2e3f; }
+body.skin-carracho .icon-grid { background: #10121a; border: 1px solid #2a2e3f; }
+body.skin-carracho .icon-pick { background: #10121a; border: 1px solid #2a2e3f; }
+body.skin-carracho .icon-pick .iid { color: #7a8098; }
+body.skin-carracho .icon-pick.sel { background: #232742; outline-color: #f5820d; }
+body.skin-carracho .agree-text { background: #10121a; color: #d8dbe6; border: 1px solid #2a2e3f; }
+body.skin-carracho .about-banner { background: #10121a; border: 1px solid #2a2e3f; }
+body.skin-carracho .about-credits .small { color: #7a8098; }
+body.skin-carracho .about-credits a { color: #f5820d; }
+body.skin-carracho .fwin { background: #1e2233; border: 1px solid #2a2e3f; }
+body.skin-carracho .fwin-title { background: #2a2e3f; color: #d8dbe6; }
+body.skin-carracho .fwin.focused .fwin-title { background: #f5820d; color: #14161f; }
+
+/* Narrow screens: left list becomes a bottom nav, user list a toggle */
+@media (max-width: 640px) {
+  .sections { display: none; }
+  .bottomnav { display: flex; }
+  .users {
+    display: none;
+    position: fixed;
+    top: 46px;
+    right: 0;
+    bottom: 56px;
+    width: min(calc(267px * var(--zoom, 1) + 18px), 92vw);
+    z-index: 80;
+    box-shadow: -4px 0 12px rgba(0,0,0,.35);
+  }
+  .users.open { display: flex; }
+  .users .user-row { min-height: 0; }
+  .only-mobile { display: flex; }
+  .topbar .server-name { font-size: 14px; max-width: 110px; }
+  .top-search { min-width: 60px; font-size: 12px; padding: 5px 10px; }
+  .chatinput input { font-size: 16px; }
+  .content-head .cdesc { display: none; }
+  .winlayer { left: 0; }
+  .about-fab { bottom: 68px; }
+  .zoom-fab { bottom: 68px; }
+}
+</style></head><body>
+<div class="app">
+  <header class="topbar">
+    <span class="status-dot" id="statusDot" title="Not connected"></span>
+    <img class="hmark" src="h.png" alt="Hotline mark">
+    <span class="carracho-mark" id="carrachoMark">CARRACHO&#9733;</span>
+    <span class="server-name" id="serverName">Hotline 2.0</span>
+    <input id="searchInput" class="top-search" type="text" placeholder="Search chat, users, servers, news, board, files" autocomplete="off" aria-label="Search">
+    <button class="tb-btn only-mobile" id="usersToggle" title="Users" aria-label="Show users">
+      <svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="5" cy="5" r="2"/><path d="M1.5 11c.5-2 2-3 3.5-3s3 1 3.5 3"/><circle cx="10.2" cy="5.5" r="1.6"/><path d="M9.2 8.2c1.7.2 2.7 1.2 3.1 2.8"/></svg>
+    </button>
+    <button class="tb-btn only-mobile" id="disconnectTopBtn" title="Disconnect" aria-label="Disconnect">
+      <svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M7 2v4"/><path d="M4 4.5a4.2 4.2 0 1 0 6 0"/></svg>
+    </button>
+    <button class="tb-btn" id="bellBtn" title="Notifications" aria-label="Notifications">
+      <svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2a4 4 0 0 0-4 4v2.5L2 10.5h10L11 8.5V6a4 4 0 0 0-4-4z"/><path d="M5.5 12a1.5 1.5 0 0 0 3 0"/></svg>
+      <span class="badge" id="bellBadge">0</span>
+    </button>
+    <button class="tb-btn" id="menuBtn" title="Menu" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 3.5h10M2 7h10M2 10.5h10"/></svg>
+    </button>
+    <div class="search-panel" id="searchPanel"></div>
+    <div class="bell-panel" id="bellPanel">
+      <div class="bell-head">
+        <span>Notifications</span>
+        <span class="spacer"></span>
+        <button id="bellClearBtn">Clear</button>
+      </div>
+      <div class="bell-list" id="notifList">
+        <div class="bell-empty">No notifications yet.</div>
+      </div>
+    </div>
+    <div class="menu-panel" id="menuPanel">
+      <div class="menu-group">
+        <div class="menu-head">Skin</div>
+        <button class="menu-item" data-skin="modern"><span class="check"></span>Modern</button>
+        <button class="menu-item" data-skin="classic"><span class="check"></span>Classic</button>
+        <button class="menu-item" data-skin="kdx"><span class="check"></span>KDX</button>
+        <button class="menu-item" data-skin="carracho"><span class="check"></span>Carracho</button>
+      </div>
+      <div class="menu-group">
+        <div class="menu-head">View</div>
+        <button class="menu-item" data-view="single"><span class="check"></span>Single window</button>
+        <button class="menu-item" data-view="windowed"><span class="check"></span>Windowed</button>
+      </div>
+      <div class="menu-group">
+        <div class="menu-head">Windows</div>
+        <button class="menu-item" data-win="chat"><span class="check"></span>Chat</button>
+        <button class="menu-item" data-win="news"><span class="check"></span>News</button>
+        <button class="menu-item" data-win="board"><span class="check"></span>Board</button>
+        <button class="menu-item" data-win="files"><span class="check"></span>Files</button>
+        <button class="menu-item" data-win="users"><span class="check"></span>Online Users</button>
+        <button class="menu-item" data-win="servers"><span class="check"></span>Servers</button>
+      </div>
+      <div class="menu-group">
+        <button class="menu-item" id="breakoutBtn"><span class="check"></span>Breakout</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="sections" id="sections" aria-label="Sections">
+      <div class="sections-head" id="sectionsHead">Hotline 2.0</div>
+      <button class="section" data-section="servers">
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="10" height="3.5" rx="1"/><rect x="2" y="8.5" width="10" height="3.5" rx="1"/><circle cx="4.5" cy="3.8" r=".8" fill="currentColor" stroke="none"/><circle cx="4.5" cy="10.2" r=".8" fill="currentColor" stroke="none"/></svg>
+        Servers
+      </button>
+      <button class="section active" data-section="chat">
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2" y="2.5" width="10" height="7" rx="1.5"/><path d="M5 9.5 4 12l3-2.5"/></svg>
+        Chat
+      </button>
+      <button class="section" data-section="news">
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="2.5" width="10" height="9" rx="1"/><path d="M4.5 5.5h5M4.5 8h5M4.5 10h3"/></svg>
+        News
+      </button>
+      <button class="section" data-section="board">
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="2.5" width="10" height="9" rx="1"/><path d="M4.5 5.5h5M9 5.5h.5M4.5 8h5M4.5 10h3"/></svg>
+        Board
+      </button>
+      <button class="section" data-section="files">
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.5 3.5h4l1.5 2h5.5v6h-11v-8z"/></svg>
+        Files
+      </button>
+      <button class="section" data-section="users" id="usersSectionBtn">
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="5" cy="5" r="2"/><path d="M1.5 11c.5-2 2-3 3.5-3s3 1 3.5 3"/><circle cx="10.2" cy="5.5" r="1.6"/><path d="M9.2 8.2c1.7.2 2.7 1.2 3.1 2.8"/></svg>
+        Users
+      </button>
+    </nav>
+
+    <main class="content">
+      <div class="serverbanner" id="chatBanner" style="display:none"><img id="chatBannerImg" alt="Server banner" width="468" height="60"></div>
+      <div class="content-head">
+        <span class="ctitle" id="contentTitle">Chat</span>
+        <span class="cdesc" id="contentDesc">Talk with everyone on the server.</span>
+      </div>
+
+      <div class="view" id="view-chat">
+        <div class="chatlog" id="chatLog"></div>
+        <div class="chatinput">
+          <input id="msgInput" type="text" placeholder="Type a message, Enter to send" autocomplete="off" disabled>
+          <button class="btn primary" id="sendBtn" disabled>Send</button>
+        </div>
+      </div>
+
+      <div class="view hidden" id="view-news">
+        <div class="soon"><div class="big">News is coming soon.</div>Threaded news from the server will live here.<br>Chat is live now.</div>
+      </div>
+      <div class="view hidden" id="view-board">
+        <div class="soon"><div class="big">The message board is coming soon.</div>The server board will live here.<br>Chat is live now.</div>
+      </div>
+      <div class="view hidden" id="view-files">
+        <div class="files-wrap">
+          <div class="files-toolbar">
+            <span class="file-path" id="filePathBar">Files</span>
+            <span class="file-tools">
+              <button class="btn small" id="fileRefreshBtn" type="button">Refresh</button>
+              <button class="btn small primary" id="fileUploadBtn" type="button">Upload</button>
+              <input type="file" id="fileUploadInput" multiple hidden>
+            </span>
+          </div>
+          <div class="note" id="fileUploadNote" style="display:none"></div>
+          <div class="file-list" id="fileList"></div>
+          <div class="note" id="fileNote" style="display:none"></div>
+          <div class="file-preview" id="filePreview" style="display:none">
+            <div class="file-preview-head"><span id="filePreviewTitle"></span><button class="btn small" id="filePreviewCloseBtn" type="button">Close</button></div>
+            <div class="file-preview-body" id="filePreviewBody"></div>
+          </div>
+          <div class="file-transfers-head" id="fileTransfersHead" style="display:none">Transfers</div>
+          <div class="file-transfers" id="fileTransfers"></div>
+        </div>
+      </div>
+
+      <div class="view hidden" id="view-servers">
+        <div class="servers-wrap">
+          <div class="notice" id="serverNotice" style="display:none"></div>
+          <div class="dir-tools">
+            <input id="dirFilter" type="text" placeholder="Filter servers by name, address, or description" autocomplete="off" aria-label="Filter servers">
+            <span class="note" id="dirUpdated"></span>
+          </div>
+          <div class="servers-group">
+            <div class="servers-group-head">Bookmarks</div>
+            <div class="servers-list" id="bookmarkList"></div>
+            <div class="servers-group-empty" id="bookmarkEmpty" style="display:none">No bookmarks yet. Star a server below to keep it here.</div>
+          </div>
+          <div class="servers-group">
+            <div class="servers-group-head">Recent servers</div>
+            <div class="servers-list" id="recentList"></div>
+            <div class="servers-group-empty" id="recentEmpty" style="display:none">No recent servers yet. Servers you connect to will show up here.</div>
+          </div>
+          <div class="servers-group">
+            <div class="servers-group-head">Directory</div>
+            <div class="note" id="dirDedupNote"></div>
+            <div class="dir-list" id="dirList"></div>
+            <div class="dir-error" id="dirError" style="display:none">
+              <span id="dirErrorText"></span>
+              <button class="btn" id="dirRetryBtn" type="button">Retry</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="addServerAddr">Add a server by address</label>
+            <input id="addServerAddr" type="text" placeholder="example.com or 1.2.3.4:5500" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="addServerName">Name (optional)</label>
+            <input id="addServerName" type="text" placeholder="Server name" autocomplete="off">
+          </div>
+          <div class="dlg-buttons" style="justify-content:flex-start">
+            <button class="btn" id="addServerBtn" type="button">Add server</button>
+          </div>
+          <div class="err" id="addServerErr"></div>
+          <div class="note">Servers you add are saved in this browser. A server needs a web relay to connect through from here; if it has none, you will see a notice when you try it.</div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="users" id="usersPane" aria-label="Online users">
+      <div class="users-head"><span id="usersTitle">Online Users</span>
+        <button class="head-btn" id="changeIdentityBtn" type="button" title="Change nickname or icon" aria-label="Change nickname or icon">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5l2 2L5 11H3v-2l6.5-6.5z"/></svg>
+        </button>
+        <button class="head-btn" id="disconnectBtn" type="button" title="Disconnect" aria-label="Disconnect">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M7 2v4"/><path d="M4 4.5a4.2 4.2 0 1 0 6 0"/></svg>
+        </button>
+      </div>
+      <div class="users-list" id="userList"><div class="users-empty">Nobody here yet.</div></div>
+    </aside>
+
+    <div class="winlayer" id="winLayer"></div>
+  </div>
+
+  <nav class="bottomnav" id="bottomNav" aria-label="Sections">
+    <button data-section="servers">
+      <svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="10" height="3.5" rx="1"/><rect x="2" y="8.5" width="10" height="3.5" rx="1"/><circle cx="4.5" cy="3.8" r=".8" fill="currentColor" stroke="none"/><circle cx="4.5" cy="10.2" r=".8" fill="currentColor" stroke="none"/></svg>
+      Servers
+    </button>
+    <button data-section="chat" class="active">
+      <svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2" y="2.5" width="10" height="7" rx="1.5"/><path d="M5 9.5 4 12l3-2.5"/></svg>
+      Chat
+    </button>
+    <button data-section="news">
+      <svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="2.5" width="10" height="9" rx="1"/><path d="M4.5 5.5h5M4.5 8h5M4.5 10h3"/></svg>
+      News
+    </button>
+    <button data-section="board">
+      <svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="2.5" width="10" height="9" rx="1"/><path d="M4.5 5.5h5M9 5.5h.5M4.5 8h5M4.5 10h3"/></svg>
+      Board
+    </button>
+    <button data-section="files">
+      <svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.5 3.5h4l1.5 2h5.5v6h-11v-8z"/></svg>
+      Files
+    </button>
+  </nav>
+
+  <button class="about-fab" id="aboutFab" type="button" title="About" aria-label="About Hotline">i</button>
+  <button class="zoom-fab" id="zoomFab" type="button" title="User list zoom: toggle 1x / 2x" aria-label="User list zoom: toggle 1x or 2x"><span id="zoomFabLabel">1x</span></button>
+</div>
+
+<!-- Login window -->
+<div class="modal show" id="loginModal">
+  <div class="dlg xwide">
+    <div class="dlg-title"><img class="hmark" src="h.png" alt="">Hotline 2.0</div>
+    <div class="dlg-body">
+      <div class="note" id="loginNote">Log in to the Hotline server at hl.htln.fyi. Guest login is open, no account needed to visit. Your password is never stored anywhere.</div>
+      <div class="field">
+        <label for="nickInput">Nickname</label>
+        <input id="nickInput" type="text" maxlength="31" autocomplete="off" placeholder="Guest">
+      </div>
+      <div class="field">
+        <label>Preview</label>
+        <div class="login-preview">
+          <div class="user-row" id="loginPreviewRow">
+            <img class="user-icon" id="loginPreviewIcon" src="icons/191.png" alt="">
+            <span class="uname" id="loginPreviewName">Guest</span>
+          </div>
+        </div>
+        <div class="note">This is how your name will look in the user list.</div>
+      </div>
+      <div class="field">
+        <label>Icon</label>
+        <div class="icon-tools">
+          <input id="iconSearch" type="text" placeholder="Search icons by word or tag" autocomplete="off" aria-label="Search icons">
+          <select id="iconColor" aria-label="Filter icons by color"><option value="">Any color</option></select>
+        </div>
+        <div class="icon-grid" id="iconGrid"><div class="note" style="padding:8px">Loading the icon list...</div></div>
+        <div class="icon-pager">
+          <button class="btn" id="iconPrevBtn" type="button">Previous</button>
+          <span class="note" id="iconPageInfo"></span>
+          <button class="btn" id="iconNextBtn" type="button">Next</button>
+        </div>
+        <div class="note" id="iconCount"></div>
+        <div class="note">Icons from the <a href="https://hlwiki.com/ik0ns" target="_blank" rel="noopener">HLWiki community icon archive</a>, shared by the Hotline community.</div>
+      </div>
+      <div class="radio-row">
+        <label><input type="radio" name="loginMode" value="guest" checked> Guest</label>
+        <label><input type="radio" name="loginMode" value="account"> Account</label>
+      </div>
+      <div id="accountFields" style="display:none">
+        <div class="field">
+          <label for="loginInput">Login name</label>
+          <input id="loginInput" type="text" maxlength="31" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="passInput">Password</label>
+          <input id="passInput" type="password" autocomplete="off">
+        </div>
+      </div>
+      <div class="err" id="loginErr"></div>
+      <div class="dlg-buttons">
+        <button class="btn primary" id="connectBtn">Connect</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Agreement window -->
+<div class="modal" id="agreeModal">
+  <div class="dlg wide">
+    <div class="dlg-title">Agreement</div>
+    <div class="dlg-body">
+      <div class="agree-warn">
+        <svg width="32" height="28" viewBox="0 0 32 28"><path d="M16 2 30 26H2Z" fill="#FFD800" stroke="#000" stroke-width="1.5"/><path d="M16 10v7" stroke="#000" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="22" r="1.4" fill="#000"/></svg>
+        <div>Please read this agreement carefully. By clicking on the Agree button, you are agreeing to be bound by the terms of this agreement.</div>
+      </div>
+      <div class="agree-text" id="agreeText"></div>
+      <div class="dlg-buttons spread">
+        <button class="btn" id="disagreeBtn">Disagree</button>
+        <button class="btn primary" id="agreeBtn">Agree</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- About window -->
+<div class="modal" id="aboutModal">
+  <div class="dlg">
+    <div class="dlg-title">About Hotline</div>
+    <div class="dlg-body">
+      <div class="about-banner"><img src="about-hotline.png" alt="Hotline 1.2, Hotline Communications"></div>
+      <div class="about-credits">
+        <div class="big">Hotline 2.0 Web Client</div>
+        <div>Version 1.0, chat first</div>
+        <div>Inspired by Hotline 1.2, Hotline Communications, 1996-1998</div>
+        <div>Built by Shear LLC</div>
+        <div class="small">Classic Hotline protocol, TRTP over WebSocket. Chat and the user list are live in this version. News, board, files, and transfers come later.</div>
+        <div class="small">User icons: the <a href="https://hlwiki.com/ik0ns" target="_blank" rel="noopener">HLWiki community icon archive</a>, shared by the Hotline community.</div>
+        <div class="small">User list font: <a href="https://fontstruct.com/fontstructions/show/1304775/geneva-9" target="_blank" rel="noopener">Geneva 9.1</a> by Kelsey Higham, a recreation of Geneva 9, licensed under the <a href="https://scripts.sil.org/OFL" target="_blank" rel="noopener">SIL Open Font License 1.1</a>.</div>
+      </div>
+      <div class="dlg-buttons">
+        <button class="btn primary" id="aboutOkBtn">OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body></html>
